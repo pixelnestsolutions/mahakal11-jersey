@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: mahakal11-jersey
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_USER
+        value: mahakaladmin
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-nano-banana-3
