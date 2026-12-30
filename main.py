@@ -46,23 +46,32 @@ def normalize_photo(raw):
  except Exception as e: raise HTTPException(400,"Clear JPG, PNG or WEBP photo upload karein.") from e
 
 def call_gemini(person_png):
- if not API_KEY: raise HTTPException(503,"AI service configured nahi hai. Coordinator se contact karein.")
- jersey=Image.open(BASE/"static"/"jersey.webp").convert("RGB"); jb=io.BytesIO(); jersey.save(jb,"PNG")
- prompt='''Create a photorealistic sports portrait of the SAME person in reference image 1. Preserve their recognizable face, identity, hairstyle, skin tone, body proportions and pose. Change only their upper-body clothing so they are wearing the Mahakal 11 cricket polo shown in reference image 2. The jersey reference has FRONT view on the LEFT and BACK view on the RIGHT. Match the navy shoulders and sleeves, white body, cyan accents, collar, geometric pattern and chest emblem as closely as possible. Do not invent a different jersey, change the colours, add sponsors, or redesign the garment. Keep the person's face and hands natural. Premium cricket team portrait with realistic fabric folds and stadium-style lighting. Vertical portrait 4:5 composition, waist-up or three-quarter framing, one person only. No text, captions, numbers, watermarks, extra people or collage. Output image only.'''
- payload={"model":MODEL,"input":[{"type":"text","text":prompt},{"type":"image","mime_type":"image/png","data":base64.b64encode(person_png).decode()},{"type":"image","mime_type":"image/png","data":base64.b64encode(jb.getvalue()).decode()}],"response_format":{"type":"image","mime_type":"image/png","aspect_ratio":"4:5","image_size":"2K"}}
+ if not API_KEY:
+  raise HTTPException(503,"AI service configured nahi hai. Coordinator se contact karein.")
  try:
-  r=requests.post("https://generativelanguage.googleapis.com/v1beta/interactions",headers={"x-goog-api-key":API_KEY,"Content-Type":"application/json","Api-Revision":"2026-05-20"},json=payload,timeout=240)
-  if r.status_code>=400: raise HTTPException(502,f"Gemini API error {r.status_code}. Check API key, model access and billing.")
-  data=r.json(); image=(data.get("output_image") or {}).get("data")
-  if not image:
-   for step in data.get("steps",[]):
-    if step.get("type")=="model_output":
-     for item in step.get("content",[]):
-      if item.get("type")=="image" and item.get("data"): image=item["data"]; break
-  if not image: raise HTTPException(502,"Gemini ne image return nahi ki. Clear photo ke saath dobara try karein.")
-  return base64.b64decode(image)
- except requests.Timeout as e: raise HTTPException(504,"AI generation timeout. Please try again.") from e
- except requests.RequestException as e: raise HTTPException(502,"Gemini service se connection nahi ho paya.") from e
+  from google import genai
+  from google.genai import types
+  person_image=Image.open(io.BytesIO(person_png)).convert("RGB")
+  jersey_image=Image.open(BASE/"static"/"jersey.webp").convert("RGB")
+  prompt="""Create a photorealistic sports portrait of the SAME person in reference image 1. Preserve their recognizable face, identity, hairstyle, skin tone, body proportions and pose. Change only their upper-body clothing so they are wearing the Mahakal 11 cricket polo shown in reference image 2. The jersey reference has FRONT view on the LEFT and BACK view on the RIGHT. Match the navy shoulders and sleeves, white body, cyan accents, collar, geometric pattern and chest emblem as closely as possible. Do not invent a different jersey, change colours, add sponsors or redesign the garment. Keep the person's face and hands natural. Premium cricket team portrait with realistic fabric folds and stadium-style lighting. Vertical portrait 4:5 composition, waist-up or three-quarter framing, one person only. No text, captions, numbers, watermark, extra people or collage. Output image only."""
+  client=genai.Client(api_key=API_KEY)
+  response=client.models.generate_content(
+   model=MODEL,
+   contents=[prompt,person_image,jersey_image],
+   config=types.GenerateContentConfig(
+    response_modalities=["IMAGE"],
+    image_config=types.ImageConfig(aspect_ratio="4:5",image_size="2K")
+   )
+  )
+  for part in response.candidates[0].content.parts:
+   if getattr(part,"inline_data",None):
+    return part.inline_data.data
+  raise HTTPException(502,"Gemini ne image return nahi ki. Clear photo ke saath dobara try karein.")
+ except HTTPException:
+  raise
+ except Exception as e:
+  msg=str(e).replace(API_KEY,"[hidden]")
+  raise HTTPException(502,"Gemini image generation failed: "+msg[:350]) from e
 
 def create_poster(ai_bytes,name,size,number):
  W,H=1200,1500; navy=(5,24,52); cyan=(23,190,224); gold=(239,179,42); white=(255,255,255)
