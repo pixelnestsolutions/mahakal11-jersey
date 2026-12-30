@@ -70,8 +70,21 @@ def call_gemini(person_png):
  except HTTPException:
   raise
  except Exception as e:
-  msg=str(e).replace(API_KEY,"[hidden]")
-  raise HTTPException(502,"Gemini image generation failed: "+msg[:350]) from e
+  import traceback
+  error_type = type(e).__name__
+  error_msg = str(e).replace(API_KEY, "[hidden]")
+
+  print(
+      f"GEMINI_ERROR: {error_type}: {error_msg[:1500]}",
+      flush=True
+  )
+  traceback.print_exc()
+
+  raise HTTPException(
+      502,
+      "Gemini image generation failed: "
+      + error_type + ": " + error_msg[:350]
+  ) from e
 
 def create_poster(ai_bytes,name,size,number):
  W,H=1200,1500; navy=(5,24,52); cyan=(23,190,224); gold=(239,179,42); white=(255,255,255)
